@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cache Memory Simulator</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<meta name="claude:search" content="Interactive cache memory simulator for computer organization and architecture. You type memory addresses and watch cache lines fill, with hits in green and misses in red and a running hit ratio. Switch between direct-mapped, set-associative and fully associative mapping and between FIFO and LRU replacement.">
+<style>
+:root{--bg:#eef1f4;--panel:#fff;--ink:#1c2733;--mute:#5d6b79;--line:#c9d2db;--hit:#1f7a45;--hitbg:#dcf3e4;--miss:#b83232;--missbg:#fbe0e0;--accent:#2f5d9e;--tag:#2f5d9e;--idx:#a05a00;--off:#6b6b6b;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12181f;--panel:#1a222b;--ink:#e6ecf2;--mute:#9aa8b6;--line:#33404d;--hit:#5fd18c;--hitbg:#17382a;--miss:#ff8a8a;--missbg:#411c1e;--accent:#7fb0f0;--tag:#7fb0f0;--idx:#f0b45c;--off:#a8a8a8;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12181f;--panel:#1a222b;--ink:#e6ecf2;--mute:#9aa8b6;--line:#33404d;--hit:#5fd18c;--hitbg:#17382a;--miss:#ff8a8a;--missbg:#411c1e;--accent:#7fb0f0;--tag:#7fb0f0;--idx:#f0b45c;--off:#a8a8a8;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+.mono{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.6rem;margin:0 0 2px;letter-spacing:-.01em}
+.sub{color:var(--mute);margin:0 0 18px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px;margin-bottom:14px}
+.controls{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:flex-end}
+label{display:flex;flex-direction:column;font-size:.85rem;color:var(--mute);gap:3px}
+select,input,button{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:7px 9px}
+button{cursor:pointer;background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line);font-weight:400}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:10px}
+.row input{flex:1 1 280px;min-width:0}
+.stats{display:flex;flex-wrap:wrap;gap:10px}
+.stat{flex:1 1 120px;border:1px solid var(--line);border-radius:6px;padding:8px 12px;background:var(--panel)}
+.stat b{display:block;font-size:1.5rem;line-height:1.2}
+.stat span{color:var(--mute);font-size:.85rem}
+.stat.h b{color:var(--hit)}.stat.m b{color:var(--miss)}
+.bits{display:flex;gap:2px;flex-wrap:wrap;margin:6px 0 4px}
+.bits span{padding:2px 5px;border-radius:3px;border:1px solid var(--line)}
+.bits .t{color:var(--tag);border-color:var(--tag)}.bits .i{color:var(--idx);border-color:var(--idx)}.bits .o{color:var(--off)}
+.legend{font-size:.85rem;color:var(--mute)}
+.legend i{font-style:normal;font-weight:700}
+.sets{display:grid;gap:6px}
+.set{display:flex;gap:6px;align-items:stretch}
+.sl{flex:0 0 64px;display:flex;align-items:center;font-size:.8rem;color:var(--idx)}
+.ways{display:flex;flex-wrap:wrap;gap:6px;flex:1}
+.cell{flex:1 1 110px;max-width:170px;min-height:46px;border:1px solid var(--line);border-radius:4px;padding:4px 8px;font-size:.85rem;background:var(--bg);transition:background .25s,border-color .25s}
+.cell.empty{color:var(--mute);display:flex;align-items:center}
+.cell.hit{background:var(--hitbg);border-color:var(--hit)}
+.cell.miss{background:var(--missbg);border-color:var(--miss)}
+.cell small{display:block;color:var(--mute)}
+.msg{min-height:1.4em;color:var(--miss);font-size:.9rem;margin-top:6px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:600}
+td.hit{color:var(--hit);font-weight:700}td.miss{color:var(--miss);font-weight:700}
+h2{font-size:1.05rem;margin:0 0 8px}
+@media (prefers-reduced-motion:reduce){.cell{transition:none}}
+:root{--bg:#eef0fb;--panel:#fff;--ink:#1b2140;--mute:#667091;--line:#dfe3f3;--accent:#4a55d8;--accent2:#0e9aa7;--shadow:0 6px 24px rgba(40,50,120,.10);--hit:#13875a;--hitbg:#d9f6e8;--miss:#d23c55;--missbg:#fde3e8;--tag:#4a55d8;--idx:#c2650a;--off:#7a8099}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1226;--panel:#171c38;--ink:#e8ebff;--mute:#98a0c8;--line:#2a3160;--accent:#7f8bff;--accent2:#3fd0dc;--shadow:0 6px 24px rgba(0,0,0,.35);--hit:#5fe0a6;--hitbg:#12382c;--miss:#ff8fa3;--missbg:#451a26;--tag:#8b95ff;--idx:#ffb866;--off:#a0a6c4}}
+:root[data-theme="dark"]{--bg:#0e1226;--panel:#171c38;--ink:#e8ebff;--mute:#98a0c8;--line:#2a3160;--accent:#7f8bff;--accent2:#3fd0dc;--shadow:0 6px 24px rgba(0,0,0,.35);--hit:#5fe0a6;--hitbg:#12382c;--miss:#ff8fa3;--missbg:#451a26;--tag:#8b95ff;--idx:#ffb866;--off:#a0a6c4}
+body{font-family:"Plus Jakarta Sans","Segoe UI",system-ui,sans-serif;background:radial-gradient(900px 420px at 8% -5%,rgba(74,85,216,.16),transparent 60%),radial-gradient(700px 420px at 100% 0,rgba(14,154,167,.14),transparent 60%),var(--bg);background-attachment:fixed}
+.mono{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace}
+.hero{position:relative;overflow:hidden;border-radius:20px;padding:30px 28px;margin-bottom:18px;color:#fff;background:linear-gradient(135deg,#27338f,#0e7f8c);box-shadow:var(--shadow)}
+.hero::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.09) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.09) 1px,transparent 1px);background-size:28px 28px}
+.hero h1,.hero .sub{position:relative}
+.hero h1{font-size:clamp(1.8rem,4.5vw,2.6rem);font-weight:800;letter-spacing:-.02em;margin:0 0 6px}
+.hero .sub{color:rgba(255,255,255,.88);margin:0;max-width:62ch}
+.panel{border-radius:16px;box-shadow:var(--shadow);padding:20px}
+h2{display:flex;align-items:center;gap:9px;font-size:1.1rem;font-weight:800}
+h2::before{content:"";width:11px;height:11px;border-radius:3px;background:linear-gradient(135deg,var(--accent),var(--accent2))}
+select,input{border-radius:10px}
+button{border:0;border-radius:999px;padding:9px 20px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;box-shadow:0 4px 12px rgba(74,85,216,.28);transition:transform .15s,filter .15s}
+button:hover:not(:disabled){filter:brightness(1.08);transform:translateY(-1px)}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);box-shadow:none}
+button.ghost:hover:not(:disabled){border-color:var(--accent);color:var(--accent);filter:none}
+.stat{position:relative;overflow:hidden;border-radius:14px;box-shadow:var(--shadow);padding:12px 16px 12px 20px}
+.stat::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--accent)}
+.stat.h::before{background:var(--hit)}.stat.m::before{background:var(--miss)}
+.stat b{font-size:2rem;font-weight:800}
+.bar{height:6px;border-radius:99px;background:var(--line);margin-top:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .4s}
+.bits span{border-radius:7px;padding:4px 9px;font-size:1rem}
+.bits .t{background:rgba(74,85,216,.13)}.bits .i{background:rgba(194,101,10,.14)}.bits .o{background:rgba(120,128,153,.16)}
+.sl{font-weight:800}
+.cell{border-radius:12px;min-height:54px;padding:7px 11px;font-weight:600}
+.cell small{font-weight:400}
+.cell.empty{border-left:1px dashed var(--line);opacity:.75;font-weight:400}
+.cell:not(.empty){background:var(--panel);border-left:5px solid var(--accent);box-shadow:0 2px 8px rgba(40,50,120,.08)}
+.cell.hit{background:var(--hitbg);border-color:var(--hit);border-left:5px solid var(--hit)}
+.cell.miss{background:var(--missbg);border-color:var(--miss);border-left:5px solid var(--miss)}
+@keyframes pop{0%{transform:scale(.92)}60%{transform:scale(1.05)}100%{transform:scale(1)}}
+.cell.hit,.cell.miss{animation:pop .45s ease}
+th{font-weight:800}
+tbody tr:first-child td{background:rgba(74,85,216,.07)}
+tr:last-child td{border-bottom:0}
+td.hit::before,td.miss::before{content:"\25CF  "}
+@media (prefers-reduced-motion:reduce){.cell.hit,.cell.miss{animation:none}.bar i,button{transition:none}}
+.hero .badge{position:relative;display:inline-block;padding:4px 14px;border-radius:999px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.4);font-weight:700;font-size:.9rem;margin-bottom:12px}
+.hero .team{position:relative;display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.hero .team span{padding:5px 14px;border-radius:8px;background:#fff;color:#27338f;font-weight:800;font-size:1rem;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.flow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.node{padding:12px 18px;border:2px solid var(--line);border-radius:12px;font-weight:800;background:var(--bg);transition:background .25s,border-color .25s,color .25s}
+.node.hit{border-color:var(--hit);background:var(--hitbg);color:var(--hit)}
+.node.miss{border-color:var(--miss);background:var(--missbg);color:var(--miss)}
+.arrow{font-size:1.5rem;font-weight:800;color:var(--line);transition:color .25s}
+.arrow.hit{color:var(--hit)}.arrow.miss{color:var(--miss)}
+.why{margin:0;line-height:1.65}
+.g{color:var(--hit)}.r{color:var(--miss)}
+tr.best td{background:var(--hitbg)}
+#cmpOut{margin-top:12px}
+#cmpOut .bar{min-width:120px;margin:0 0 3px}
+main{max-width:1320px}
+.sup{position:relative;display:inline-block;margin-top:16px;padding:10px 18px;border-radius:12px;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.35);border-left:5px solid #ffd166}
+.sup strong{color:#ffd166;font-size:1.1rem;letter-spacing:.02em}
+.hero #theme{position:absolute;right:16px;top:16px;z-index:1;background:rgba(255,255,255,.18);box-shadow:none;padding:6px 14px;font-size:.85rem}
+@media(max-width:600px){.hero{padding-top:62px}}
+.stats{margin-bottom:14px}
+.dash{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:14px;align-items:start}
+.col{min-width:0}
+@media(max-width:900px){.dash{grid-template-columns:minmax(0,1fr)}}
+#chart{width:100%;height:auto;display:block}
+.tw{max-height:420px;overflow:auto}
+</style>
+</head>
+<body>
+<main>
+<header class="hero"><button type="button" id="theme">Dark / light</button><div class="badge">COA Project</div><div class="team"><span>Zaryab Shahid</span><span>Aliyaan Saleem</span><span>Areeha Malik</span></div><h1>Cache memory simulator</h1>
+<p class="sub">Enter memory addresses and watch the cache fill. Block size is 4 bytes and addresses are 12 bits (0 to 4095).</p><div class="sup">Supervised by : <strong>MUHAMMAD NAVEED SHAIKH</strong></div></header>
+
+<section class="stats" aria-live="polite">
+  <div class="stat h"><b id="sh">0</b><span>Hits</span></div>
+  <div class="stat m"><b id="sm">0</b><span>Misses</span></div>
+  <div class="stat"><b id="sr">0%</b><span>Hit ratio</span><div class="bar"><i id="sbar"></i></div></div>
+  <div class="stat"><b id="sa">0</b><span>Accesses</span></div>
+  <div class="stat"><b id="amat">-</b><span id="amatL">Avg access time (ns)</span></div>
+</section>
+<div class="dash"><div class="col"><section class="panel">
+  <div class="controls">
+    <label>Mapping
+      <select id="map"><option value="direct">Direct-mapped</option><option value="set" selected>Set-associative</option><option value="full">Fully associative</option></select></label>
+    <label id="waysL">Ways per set
+      <select id="ways"><option>2</option><option>4</option></select></label>
+    <label>Cache lines
+      <select id="lines"><option>4</option><option selected>8</option><option>16</option></select></label>
+    <label>Replacement
+      <select id="policy"><option value="FIFO">FIFO</option><option value="LRU" selected>LRU</option></select></label>
+  </div>
+  <div class="row">
+    <label style="flex:1 1 280px">Addresses (decimal or 0x hex, separated by spaces or commas)
+      <input id="addr" class="mono" value="0 4 8 12 0 4 16 0" autocomplete="off"></label>
+    <button id="go">Access</button>
+    <button id="clr" class="ghost">Reset cache</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button class="ghost" data-p="seq">Sequential scan</button>
+    <button class="ghost" data-p="loop">Loop (reuse)</button>
+    <button class="ghost" data-p="conf">Same-set conflict</button>
+    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="anim" checked style="padding:0"> Animate</label>
+  </div>
+  <div class="row" style="margin-top:8px"><button class="ghost" id="rnd">Random addresses</button><label>Hit time (ns)<input id="ht" type="number" min="1" value="1" style="flex:none;width:90px"></label><label>Miss penalty (ns)<input id="mp" type="number" min="1" value="100" style="flex:none;width:100px"></label><button id="cmp">Compare all configurations</button></div>
+  <div class="msg" id="msg" role="status"></div>
+</section>
+<section class="panel">
+  <h2>Code from Ripes</h2>
+  <div class="row" style="margin-top:0"><button id="link">Link Ripes .s file</button><button class="ghost" id="runCode">Run pasted code</button></div>
+  <textarea id="code" class="mono" rows="10" spellcheck="false" placeholder="Paste RISC-V assembly from Ripes here" style="width:100%;margin-top:10px;font-size:.9rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px"></textarea>
+  <div class="msg" id="rmsg" role="status"></div>
+</section>
+<section class="panel">
+  <h2>Last address</h2>
+  <div class="mono bits" id="bits">Access an address to see its tag, index and offset.</div>
+  <div class="legend"><i style="color:var(--tag)">Tag</i> identifies the block, <i style="color:var(--idx)">index</i> picks the set, <i style="color:var(--off)">offset</i> picks the byte inside the block.</div>
+</section></div>
+<div class="col"><section class="panel"><h2>What just happened</h2>
+<div class="flow"><div class="node">CPU</div><div class="arrow" id="a1">&#8644;</div><div class="node" id="nCache">Cache</div><div class="arrow" id="a2">&#8644;</div><div class="node" id="nRam">Main memory</div></div>
+<p id="why" class="why">Access an address to see a step-by-step explanation.</p></section>
+<section class="panel">
+  <h2>Cache contents</h2>
+  <div class="sets" id="cache"></div>
+  <p class="legend" style="margin:10px 0 0"><i style="color:var(--hit)">Green</i> is a hit, <i style="color:var(--miss)">red</i> is a miss on the most recent access.</p>
+</section>
+<section class="panel"><h2>Hit ratio over time</h2>
+<svg id="chart" viewBox="0 0 600 160" role="img" aria-label="Running hit ratio after each access"></svg>
+<p class="legend" style="margin:6px 0 0">Each point is the hit ratio after one access. The top line is 100%, the bottom is 0%.</p></section></div></div>
+<section class="panel">
+  <h2>Access log (newest first)</h2>
+  <div class="tw"><table class="mono"><thead><tr><th>#</th><th>Address</th><th>Block</th><th>Set</th><th>Tag</th><th>Result</th><th>Evicted block</th></tr></thead><tbody id="log"></tbody></table></div>
+</section>
+<section class="panel" id="cmpP"><h2>Compare all configurations</h2><p class="legend" style="margin:0">Press the compare button above to run your address list on every mapping and policy with the same number of cache lines.</p><div id="cmpOut" class="tw"></div></section>
+</main>
+
+<script>
+const ADDR_BITS = 12, OFF = 2, $ = id => document.getElementById(id);
+let cfg, sets, clock, hits, misses, log, last, busy = false;
+
+function readCfg() {
+  const lines = +$('lines').value, map = $('map').value;
+  let ways = map === 'direct' ? 1 : map === 'full' ? lines : Math.min(+$('ways').value, lines);
+  return { lines, map, ways, sets: lines / ways, policy: $('policy').value };
+}
+function reset() {
+  cfg = readCfg();
+  $('waysL').style.display = cfg.map === 'set' ? '' : 'none';
+  sets = Array.from({ length: cfg.sets }, () => Array(cfg.ways).fill(null));
+  clock = 0; hits = 0; misses = 0; log = []; last = null;
+  $('msg').textContent = '';
+  render();
+}
+function access(addr) {
+  const block = Math.floor(addr / 4), idx = block % cfg.sets, tag = Math.floor(block / cfg.sets);
+  const set = sets[idx]; clock++;
+  let w = set.findIndex(e => e && e.tag === tag), hit = w >= 0, evicted = null;
+  if (hit) { set[w].used = clock; hits++; }
+  else {
+    misses++;
+    w = set.findIndex(e => !e);
+    if (w < 0) {
+      const key = cfg.policy === 'FIFO' ? 'inn' : 'used';
+      w = 0;
+      for (let i = 1; i < set.length; i++) if (set[i][key] < set[w][key]) w = i;
+      evicted = set[w].block;
+    }
+    set[w] = { tag, block, inn: clock, used: clock };
+  }
+  log.push({ n: clock, addr, block, idx, tag, hit, evicted });
+  last = { idx, w, hit, addr, tag };
+  $('why').innerHTML = 'Address <b>' + addr + '</b> is in block ' + block + ' (address ÷ 4). It maps to <b>' + (cfg.map === 'full' ? 'any line' : 'set ' + idx) + '</b> with tag ' + tag + '. ' + (hit ? '<b class="g">HIT</b>: the tag was already in the cache, so the CPU gets the data straight from the cache.' : '<b class="r">MISS</b>: the block was not in the cache, so it is fetched from main memory' + (evicted === null ? ' and placed in an empty line.' : ' and the cache was full, so block ' + evicted + ' was removed using ' + cfg.policy + '.'));
+  const k = hit ? 'hit' : 'miss';
+  $('nCache').className = 'node ' + k; $('a1').className = 'arrow ' + k; $('a2').className = 'arrow ' + (hit ? '' : 'miss'); $('nRam').className = 'node ' + (hit ? '' : 'miss');
+  render();
+}
+function render() {
+  const c = $('cache'); c.innerHTML = '';
+  sets.forEach((set, i) => {
+    const row = document.createElement('div'); row.className = 'set';
+    row.innerHTML = '<div class="sl mono">' + (cfg.map === 'full' ? 'all lines' : 'set ' + i) + '</div>';
+    const ws = document.createElement('div'); ws.className = 'ways';
+    set.forEach((e, w) => {
+      const d = document.createElement('div');
+      d.className = 'cell mono' + (e ? '' : ' empty') + (last && last.idx === i && last.w === w ? (last.hit ? ' hit' : ' miss') : '');
+      d.innerHTML = e ? 'block ' + e.block + '<small>tag ' + e.tag + '</small>' : 'empty';
+      ws.appendChild(d);
+    });
+    row.appendChild(ws); c.appendChild(row);
+  });
+  const n = hits + misses;
+  $('sh').textContent = hits; $('sm').textContent = misses; $('sa').textContent = n;
+  $('sr').textContent = n ? (hits / n * 100).toFixed(1) + '%' : '0%';
+  $('sbar').style.width = n ? (hits / n * 100) + '%' : '0%';
+  const ht = +$('ht').value || 1, mp = +$('mp').value || 100, am = ht + (n ? misses / n : 0) * mp;
+  $('amat').textContent = n ? am.toFixed(1) : '-';
+  $('amatL').textContent = n ? 'ns per access (' + (mp / am).toFixed(1) + 'x faster than no cache)' : 'Avg access time (ns)';
+  drawChart();
+  const b = $('bits');
+  if (!last) { $('why').textContent = 'Access an address to see a step-by-step explanation.'; ['nCache', 'nRam'].forEach(i => $(i).className = 'node'); ['a1', 'a2'].forEach(i => $(i).className = 'arrow'); }
+  if (last) {
+    const ib = Math.log2(cfg.sets), tb = ADDR_BITS - ib - OFF;
+    const bin = last.addr.toString(2).padStart(ADDR_BITS, '0');
+    const t = bin.slice(0, tb), ix = bin.slice(tb, tb + ib), o = bin.slice(tb + ib);
+    b.innerHTML = '<span>' + last.addr + '</span><span class="t">' + t + '</span>' +
+      (ib ? '<span class="i">' + ix + '</span>' : '') + '<span class="o">' + o + '</span>' +
+      '<span>tag ' + tb + ' bits' + (ib ? ', index ' + ib + ' bits' : ', no index bits') + ', offset 2 bits</span>';
+  }
+  $('log').innerHTML = log.slice(-40).reverse().map(r =>
+    '<tr><td>' + r.n + '</td><td>' + r.addr + '</td><td>' + r.block + '</td><td>' + r.idx + '</td><td>' + r.tag +
+    '</td><td class="' + (r.hit ? 'hit">HIT' : 'miss">MISS') + '</td><td>' + (r.evicted === null ? '-' : r.evicted) + '</td></tr>').join('');
+}
+function drawChart() {
+  let h = 0;
+  const x = i => log.length > 1 ? 8 + i * 584 / (log.length - 1) : 300;
+  const pts = log.map((r, i) => { h += r.hit; return [x(i), 152 - h / (i + 1) * 144]; });
+  let g = [8, 80, 152].map(y => '<line x1="8" x2="592" y1="' + y + '" y2="' + y + '" stroke="var(--line)"/>').join('');
+  g += '<polyline fill="none" stroke="var(--accent)" stroke-width="3" points="' + pts.join(' ') + '"/>';
+  if (log.length <= 60) g += pts.map((p, i) => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="4.5" fill="var(--' + (log[i].hit ? 'hit' : 'miss') + ')"/>').join('');
+  if (!log.length) g += '<text x="300" y="70" text-anchor="middle" fill="var(--mute)">Press Access to draw the chart</text>';
+  $('chart').innerHTML = g;
+}
+function parse(s) {
+  const out = [];
+  for (const tok of s.split(/[\s,]+/).filter(Boolean)) {
+    const v = Number(tok);
+    if (!Number.isInteger(v) || v < 0 || v > 4095) return { err: '"' + tok + '" is not a valid address. Use whole numbers from 0 to 4095.' };
+    out.push(v);
+  }
+  return out.length ? { list: out } : { err: 'Enter at least one address.' };
+}
+async function run() {
+  if (busy) return;
+  const p = parse($('addr').value);
+  if (p.err) { $('msg').textContent = p.err; return; }
+  $('msg').textContent = ''; busy = true; $('go').disabled = true;
+  for (const a of p.list) {
+    access(a);
+    if ($('anim').checked) await new Promise(r => setTimeout(r, 450));
+  }
+  busy = false; $('go').disabled = false;
+}
+function preset(k) {
+  const stride = cfg.sets * 4;
+  const v = {
+    seq: Array.from({ length: 16 }, (_, i) => i).join(' '),
+    loop: '0 4 8 12 0 4 8 12 0 4 8 12',
+    conf: [0, stride, 0, stride * 2, 0, stride, 0, stride * 2].join(' ')
+  };
+  $('addr').value = v[k]; reset();
+}
+$('go').onclick = run;
+$('theme').onclick = () => {
+  const d = document.documentElement;
+  const dark = d.dataset.theme ? d.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+};
+$('clr').onclick = reset;
+$('addr').onkeydown = e => { if (e.key === 'Enter') run(); };
+['map', 'ways', 'lines', 'policy'].forEach(id => $(id).onchange = () => { if (!busy) reset(); });
+document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { if (!busy) preset(b.dataset.p); });
+reset();
+function sim(list, lines, ways, pol) {
+  const ns = lines / ways, st = Array.from({ length: ns }, () => []);
+  let t = 0, hit = 0;
+  for (const a of list) {
+    const blk = Math.floor(a / 4), s = st[blk % ns], tag = Math.floor(blk / ns); t++;
+    const e = s.find(x => x.tag === tag);
+    if (e) { e.u = t; hit++; }
+    else {
+      if (s.length >= ways) { const k = pol === 'FIFO' ? 'i' : 'u'; let v = 0; s.forEach((x, i) => { if (x[k] < s[v][k]) v = i; }); s.splice(v, 1); }
+      s.push({ tag, i: t, u: t });
+    }
+  }
+  return hit;
+}
+$('cmp').onclick = () => {
+  const p = parse($('addr').value);
+  if (p.err) { $('msg').textContent = p.err; return; }
+  $('msg').textContent = '';
+  const L = +$('lines').value, n = p.list.length, ht = +$('ht').value || 1, pen = +$('mp').value || 100, res = [];
+  [...new Set([1, 2, 4, L])].filter(w => w <= L).forEach(w => ['FIFO', 'LRU'].forEach(pol => {
+    const h = sim(p.list, L, w, pol);
+    res.push({ name: w === 1 ? 'Direct-mapped' : w === L ? 'Fully associative' : w + '-way set-associative', pol, h, r: h / n, t: ht + (1 - h / n) * pen });
+  }));
+  const best = Math.max(...res.map(x => x.h));
+  $('cmpOut').innerHTML = '<table><thead><tr><th>Mapping</th><th>Policy</th><th>Hits</th><th>Hit ratio</th><th>Avg time (ns)</th></tr></thead><tbody>' +
+    res.map(x => '<tr class="' + (x.h === best ? 'best' : '') + '"><td>' + x.name + '</td><td>' + x.pol + '</td><td>' + x.h + '/' + n + '</td><td><div class="bar"><i style="width:' + (x.r * 100) + '%"></i></div>' + (x.r * 100).toFixed(1) + '%</td><td>' + x.t.toFixed(1) + '</td></tr>').join('') +
+    '</tbody></table><p class="legend">Green rows have the best hit ratio for this address list (' + L + ' cache lines).</p>';
+  $('cmpP').scrollIntoView({ behavior: 'smooth' });
+};
+$('rnd').onclick = () => {
+  if (busy) return;
+  const out = []; let base = Math.floor(Math.random() * 8) * 16;
+  for (let i = 0; i < 20; i++) {
+    if (Math.random() < 0.7) out.push(base + Math.floor(Math.random() * 16));
+    else { base = Math.floor(Math.random() * 256) * 16; out.push(base); }
+  }
+  $('addr').value = out.join(' '); reset();
+};
+$('ht').oninput = $('mp').oninput = render;
+
+// ---- Ripes link: run the assembly and collect load/store addresses ----
+const ABI = 'zero ra sp gp tp t0 t1 t2 s0 s1 a0 a1 a2 a3 a4 a5 a6 a7 s2 s3 s4 s5 s6 s7 s8 s9 s10 s11 t3 t4 t5 t6'.split(' ');
+const DATA = 0x10000000; // where Ripes puts .data; shown here as address 0
+
+function trace(src) {
+  const code = [], L = {}, mem = {}, r = Array(32).fill(0), out = [];
+  let addr = DATA, data = false, pc = 0, steps = 0;
+  const store = (a, v, n) => { for (let i = 0; i < n; i++) mem[a + i] = (v >> 8 * i) & 255; };
+  for (let line of src.split('\n')) {
+    line = line.split('#')[0].trim();
+    const m = line.match(/^(\w+):\s*(.*)/);
+    if (m) { L[m[1]] = data ? addr : code.length; line = m[2]; }
+    if (!line) continue;
+    const [op, ...a] = line.split(/[\s,]+/).filter(Boolean);
+    if (op === '.data') data = true;
+    else if (op === '.text') data = false;
+    else if (op === '.word') for (const x of a) { store(addr, Number(x), 4); addr += 4; }
+    else if (op === '.zero') addr += Number(a[0]);
+    else if (op[0] !== '.') code.push([op, a]);
+  }
+  const reg = n => { const i = n === 'fp' ? 8 : /^x\d+$/.test(n) ? +n.slice(1) : ABI.indexOf(n); if (i < 0 || i > 31) throw Error('Unknown register ' + n); return i; };
+  const num = x => { const v = x in L ? L[x] : Number(x); if (Number.isNaN(v)) throw Error('Unknown value ' + x); return v; };
+  const to = x => { if (!(x in L)) throw Error('Unknown label ' + x); return L[x]; };
+  const ops = { add: (x, y) => x + y, sub: (x, y) => x - y, mul: Math.imul, and: (x, y) => x & y, or: (x, y) => x | y, xor: (x, y) => x ^ y, sll: (x, y) => x << y, srl: (x, y) => x >>> y, slt: (x, y) => +(x < y) };
+  const br = { beq: (x, y) => x === y, bne: (x, y) => x !== y, blt: (x, y) => x < y, bge: (x, y) => x >= y, ble: (x, y) => x <= y, bgt: (x, y) => x > y };
+  r[2] = DATA + 4096; // stack sits at the top of the 0-4095 window
+  while (pc < code.length) {
+    if (++steps > 100000) throw Error('Stopped: the program looks like an endless loop.');
+    const [op, a] = code[pc++];
+    if (op === 'li' || op === 'la') r[reg(a[0])] = num(a[1]) | 0;
+    else if (op === 'mv') r[reg(a[0])] = r[reg(a[1])];
+    else if (op in ops) r[reg(a[0])] = ops[op](r[reg(a[1])], r[reg(a[2])]) | 0;
+    else if (op.endsWith('i') && op.slice(0, -1) in ops) r[reg(a[0])] = ops[op.slice(0, -1)](r[reg(a[1])], num(a[2])) | 0;
+    else if (['lw', 'sw', 'lb', 'sb'].includes(op)) {
+      const m = a[1].match(/^(-?\w*)\((\w+)\)$/);
+      if (!m) throw Error('Write memory access as offset(register), not ' + a[1]);
+      const ea = (r[reg(m[2])] + Number(m[1] || 0)) >>> 0, n = op[1] === 'w' ? 4 : 1;
+      const off = ea - DATA;
+      if (off < 0 || off > 4095) throw Error('Address 0x' + ea.toString(16) + ' is outside the 4 KB data window.');
+      out.push(off);
+      if (op[0] === 's') store(ea, r[reg(a[0])], n);
+      else { let v = 0; for (let i = 0; i < n; i++) v |= (mem[ea + i] || 0) << 8 * i; r[reg(a[0])] = n === 1 ? v << 24 >> 24 : v; }
+    }
+    else if (op in br) { if (br[op](r[reg(a[0])], r[reg(a[1])])) pc = to(a[2]); }
+    else if (op === 'j') pc = to(a[0]);
+    else if (op === 'jal') { r[a.length === 2 ? reg(a[0]) : 1] = pc; pc = to(a[a.length - 1]); }
+    else if (op === 'ret' || op === 'jr') pc = r[a.length ? reg(a[0]) : 1];
+    else if (op === 'ecall') { if (r[17] === 10 || r[17] === 93) break; }
+    else if (op !== 'nop') throw Error('Unsupported instruction: ' + op);
+    r[0] = 0;
+  }
+  return out;
+}
+
+function runCode() {
+  if (busy) return false;
+  try {
+    const list = trace($('code').value);
+    if (!list.length) throw Error('No lw/sw/lb/sb found, so there is nothing to cache.');
+    if (list.length > 100) $('anim').checked = false;
+    $('addr').value = list.join(' ');
+    reset(); run();
+    $('rmsg').textContent = list.length + ' memory accesses taken from your code.';
+  } catch (e) { $('rmsg').textContent = e.message; }
+  return true;
+}
+$('runCode').onclick = runCode;
+
+let timer;
+$('link').onclick = async () => {
+  if (!window.showOpenFilePicker) { $('rmsg').textContent = 'Live linking needs Chrome or Edge on a computer. Paste your code instead.'; return; }
+  let file;
+  try { [file] = await showOpenFilePicker(); } catch (e) { return; }
+  let seen = 0;
+  clearInterval(timer);
+  timer = setInterval(async () => {
+    try {
+      const f = await file.getFile();
+      if (f.lastModified === seen || busy) return;
+      $('code').value = await f.text();
+      if (runCode()) seen = f.lastModified;
+    } catch (e) { $('rmsg').textContent = 'Cannot read the file. Link it again.'; }
+  }, 1000);
+};
+</script>
+</body>
+</html>
